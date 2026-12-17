@@ -201,4 +201,93 @@ describe('OpsPulse REST API Integration Tests', () => {
     const deleteRes = await request(app).delete(`/api/incidents/${second.body.data._id}`);
     expect(deleteRes.status).toBe(200);
   });
+
+  it('computes analytics, enforces pagination bounds, and handles malformed JSON', async () => {
+    // Empty analytics check (0 resolved -> avgResolutionMinutes null)
+    const emptyAnalytics = await request(app).get('/api/incidents/analytics');
+    expect(emptyAnalytics.status).toBe(200);
+    expect(emptyAnalytics.body.data.avgResolutionMinutes).toBeNull();
+    expect(emptyAnalytics.body.data.resolvedCount).toBe(0);
+
+    // Seed 3 incidents for pagination & analytics
+    const createdIds = [];
+    for (let i = 1; i <= 3; i += 1) {
+      const res = await request(app).post('/api/incidents').send({
+        title: `Latency spike event #${i}`,
+        description: 'Observed p99 latency breach on checkout service.',
+        service: i <= 2 ? 'checkout-api' : 'billing-api',
+        environment: 'production',
+        severity: i === 1 ? 'SEV1' : 'SEV3',
+      });
+      expect(res.status).toBe(201);
+      createdIds.push(res.body.data._id);
+    }
+
+    // Resolve first incident and verify reopening clears resolvedAt
+    const resolved = await request(app)
+      .patch(`/api/incidents/${createdIds[0]}`)
+      .send({ status: 'resolved', statusNote: 'Rolled back release' });
+    expect(resolved.status).toBe(200);
+    expect(resolved.body.data.resolvedAt).toBeTruthy();
+
+    const reopened = await request(app)
+      .patch(`/api/incidents/${createdIds[0]}`)
+      .send({ status: 'investigating', statusNote: 'Errors resumed' });
+    expect(reopened.status).toBe(200);
+    expect(reopened.body.data.resolvedAt).toBeNull();
+
+    // Re-resolve for analytics calculation
+    await request(app)
+      .patch(`/api/incidents/${createdIds[0]}`)
+      .send({ status: 'resolved' });
+
+    const analytics = await request(app).get('/api/incidents/analytics');
+    expect(analytics.status).toBe(200);
+    expect(analytics.body.data.bySeverity.SEV1).toBe(1);
+    expect(analytics.body.data.bySeverity.SEV3).toBe(2);
+    expect(analytics.body.data.resolvedCount).toBe(1);
+    expect(typeof analytics.body.data.avgResolutionMinutes).toBe('number');
+    expect(analytics.body.data.topServices[0]).toEqual({
+      service: 'checkout-api',
+      total: 2,
+      active: 1,
+    });
+
+    // Pagination checks
+    const page1 = await request(app).get('/api/incidents?page=1&limit=2');
+    expect(page1.status).toBe(200);
+    expect(page1.body.data.items).toHaveLength(2);
+    expect(page1.body.data.pagination).toEqual({
+      page: 1,
+      limit: 2,
+      totalItems: 3,
+      totalPages: 2,
+    });
+
+    const page2 = await request(app).get('/api/incidents?page=2&limit=2');
+    expect(page2.status).toBe(200);
+    expect(page2.body.data.items).toHaveLength(1);
+
+    const invalidPage = await request(app).get('/api/incidents?page=0&limit=100');
+    expect(invalidPage.status).toBe(400);
+    expect(invalidPage.body.error.code).toBe('VALIDATION_ERROR');
+
+    // Non-existent linkedRunbook -> 404
+    const missingRunbook = await request(app).post('/api/incidents').send({
+      title: 'Invalid runbook reference check',
+      description: 'Testing runbook referential integrity validation.',
+      service: 'gateway',
+      linkedRunbook: '000000000000000000000000',
+    });
+    expect(missingRunbook.status).toBe(404);
+    expect(missingRunbook.body.error.code).toBe('RUNBOOK_NOT_FOUND');
+
+    // Malformed JSON body -> 400 INVALID_JSON
+    const malformed = await request(app)
+      .post('/api/incidents')
+      .set('Content-Type', 'application/json')
+      .send('{"title":');
+    expect(malformed.status).toBe(400);
+    expect(malformed.body.error.code).toBe('INVALID_JSON');
+  });
 });

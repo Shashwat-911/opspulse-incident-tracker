@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Check, Copy, Send, Trash2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, Copy, FileText, Send, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -9,6 +9,7 @@ import {
 } from '../api/incidents.js';
 import { fetchRunbooks } from '../api/runbooks.js';
 import { EnvironmentBadge, SeverityBadge, StatusBadge } from '../components/Badges.jsx';
+import { PostmortemModal } from '../components/PostmortemModal.jsx';
 import { INCIDENT_STATUSES, formatTimestamp } from '../constants/options.js';
 
 export function IncidentDetailPage({ onNotify }) {
@@ -26,6 +27,7 @@ export function IncidentDetailPage({ onNotify }) {
   const [assigneeInput, setAssigneeInput] = useState('');
   const [selectedRunbookId, setSelectedRunbookId] = useState('');
   const [copiedCmd, setCopiedCmd] = useState('');
+  const [showPostmortem, setShowPostmortem] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const loadIncident = useCallback(async () => {
@@ -170,9 +172,18 @@ export function IncidentDetailPage({ onNotify }) {
           </p>
         </div>
 
-        <button type="button" className="btn btn-danger" onClick={handleDelete} disabled={busy}>
-          <Trash2 size={15} /> Delete
-        </button>
+        <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setShowPostmortem(true)}
+          >
+            <FileText size={15} /> Postmortem
+          </button>
+          <button type="button" className="btn btn-danger" onClick={handleDelete} disabled={busy}>
+            <Trash2 size={15} /> Delete
+          </button>
+        </div>
       </div>
 
       <div className="detail-grid">
@@ -336,6 +347,14 @@ export function IncidentDetailPage({ onNotify }) {
           </div>
         </div>
       </div>
+
+      {showPostmortem && (
+        <PostmortemModal
+          incident={incident}
+          onClose={() => setShowPostmortem(false)}
+          onNotify={onNotify}
+        />
+      )}
     </div>
   );
 }

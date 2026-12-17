@@ -18,6 +18,8 @@ router.get(
   asyncHandler(incidentController.listIncidents)
 );
 
+router.get('/analytics', asyncHandler(incidentController.getIncidentAnalytics));
+
 router.get(
   '/:id',
   validateRequest(idParamSchema, 'params'),

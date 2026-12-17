@@ -10,6 +10,11 @@ export async function fetchIncidents(filters = {}) {
   return res.data;
 }
 
+export async function fetchIncidentAnalytics() {
+  const res = await apiRequest('/api/incidents/analytics');
+  return res.data;
+}
+
 export async function fetchIncidentById(id) {
   const res = await apiRequest(`/api/incidents/${id}`);
   return res.data;

@@ -37,10 +37,17 @@ export async function listIncidents(filters = {}) {
     ];
   }
 
-  const [items, allCounts] = await Promise.all([
+  const page = filters.page ?? 1;
+  const limit = filters.limit ?? 10;
+  const skip = (page - 1) * limit;
+
+  const [items, totalItems, allCounts] = await Promise.all([
     Incident.find(query)
       .populate('linkedRunbook', RUNBOOK_POPULATE_FIELDS)
-      .sort({ createdAt: -1 }),
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit),
+    Incident.countDocuments(query),
     Incident.aggregate([
       {
         $group: {
@@ -81,7 +88,92 @@ export async function listIncidents(filters = {}) {
   };
   delete summary._id;
 
-  return { items, summary };
+  return {
+    items,
+    pagination: {
+      page,
+      limit,
+      totalItems,
+      totalPages: Math.max(1, Math.ceil(totalItems / limit)),
+    },
+    summary,
+  };
+}
+
+export async function getIncidentAnalytics() {
+  const [facetResult] = await Incident.aggregate([
+    {
+      $facet: {
+        bySeverity: [
+          { $group: { _id: '$severity', count: { $sum: 1 } } },
+        ],
+        byStatus: [
+          { $group: { _id: '$status', count: { $sum: 1 } } },
+        ],
+        topServices: [
+          {
+            $group: {
+              _id: '$service',
+              total: { $sum: 1 },
+              active: {
+                $sum: { $cond: [{ $ne: ['$status', 'resolved'] }, 1, 0] },
+              },
+            },
+          },
+          { $sort: { total: -1, _id: 1 } },
+          { $limit: 5 },
+          {
+            $project: {
+              _id: 0,
+              service: '$_id',
+              total: 1,
+              active: 1,
+            },
+          },
+        ],
+        mttr: [
+          { $match: { status: 'resolved', resolvedAt: { $ne: null } } },
+          {
+            $project: {
+              durationMinutes: {
+                $divide: [{ $subtract: ['$resolvedAt', '$createdAt'] }, 60000],
+              },
+            },
+          },
+          {
+            $group: {
+              _id: null,
+              avgMinutes: { $avg: '$durationMinutes' },
+              resolvedCount: { $sum: 1 },
+            },
+          },
+        ],
+      },
+    },
+  ]);
+
+  const bySeverity = { SEV1: 0, SEV2: 0, SEV3: 0, SEV4: 0 };
+  for (const row of facetResult?.bySeverity || []) {
+    if (row._id in bySeverity) bySeverity[row._id] = row.count;
+  }
+
+  const byStatus = { open: 0, investigating: 0, mitigated: 0, resolved: 0 };
+  for (const row of facetResult?.byStatus || []) {
+    if (row._id in byStatus) byStatus[row._id] = row.count;
+  }
+
+  const mttrRow = facetResult?.mttr?.[0];
+
+  return {
+    bySeverity,
+    byStatus,
+    topServices: facetResult?.topServices || [],
+    resolvedCount: mttrRow?.resolvedCount || 0,
+    avgResolutionMinutes:
+      mttrRow && typeof mttrRow.avgMinutes === 'number'
+        ? Math.max(0, Math.round(mttrRow.avgMinutes))
+        : null,
+  };
 }
 
 export async function getIncidentById(id) {

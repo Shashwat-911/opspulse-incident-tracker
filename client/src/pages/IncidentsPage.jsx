@@ -1,7 +1,7 @@
-import { Plus, RefreshCw, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, RefreshCw, Search } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { fetchIncidents } from '../api/incidents.js';
+import { fetchIncidentAnalytics, fetchIncidents } from '../api/incidents.js';
 import { fetchRunbooks } from '../api/runbooks.js';
 import { EnvironmentBadge, SeverityBadge, StatusBadge } from '../components/Badges.jsx';
 import { CreateIncidentModal } from '../components/CreateIncidentModal.jsx';
@@ -17,12 +17,21 @@ export function IncidentsPage({ onNotify }) {
   const navigate = useNavigate();
   const [incidents, setIncidents] = useState([]);
   const [summary, setSummary] = useState({});
+  const [analytics, setAnalytics] = useState(null);
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 10,
+    totalItems: 0,
+    totalPages: 1,
+  });
   const [runbooks, setRunbooks] = useState([]);
   const [filters, setFilters] = useState({
     search: '',
     status: '',
     severity: '',
     environment: '',
+    page: 1,
+    limit: 10,
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -32,12 +41,17 @@ export function IncidentsPage({ onNotify }) {
     setLoading(true);
     setError('');
     try {
-      const [incData, rbData] = await Promise.all([
+      const [incData, analyticsData, rbData] = await Promise.all([
         fetchIncidents(filters),
+        fetchIncidentAnalytics(),
         fetchRunbooks(),
       ]);
       setIncidents(incData.items || []);
       setSummary(incData.summary || {});
+      if (incData.pagination) {
+        setPagination(incData.pagination);
+      }
+      setAnalytics(analyticsData);
       setRunbooks(rbData || []);
     } catch (err) {
       setError(err.message || 'Failed to load incidents.');
@@ -54,11 +68,11 @@ export function IncidentsPage({ onNotify }) {
   }, [loadData]);
 
   function updateFilter(key, value) {
-    setFilters((prev) => ({ ...prev, [key]: value }));
+    setFilters((prev) => ({ ...prev, [key]: value, page: 1 }));
   }
 
   function resetFilters() {
-    setFilters({ search: '', status: '', severity: '', environment: '' });
+    setFilters({ search: '', status: '', severity: '', environment: '', page: 1, limit: 10 });
   }
 
   return (
@@ -80,7 +94,7 @@ export function IncidentsPage({ onNotify }) {
         </div>
       </div>
 
-      <StatsBar summary={summary} />
+      <StatsBar summary={summary} analytics={analytics} />
 
       <div className="card">
         <div className="filters-bar">
@@ -204,6 +218,32 @@ export function IncidentsPage({ onNotify }) {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {!loading && incidents.length > 0 && (
+          <div className="pagination-bar">
+            <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+              Page {pagination.page} of {pagination.totalPages} ({pagination.totalItems} matching)
+            </span>
+            <div style={{ display: 'flex', gap: '0.45rem' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={pagination.page <= 1}
+                onClick={() => setFilters((prev) => ({ ...prev, page: prev.page - 1 }))}
+              >
+                <ChevronLeft size={14} /> Previous
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={pagination.page >= pagination.totalPages}
+                onClick={() => setFilters((prev) => ({ ...prev, page: prev.page + 1 }))}
+              >
+                Next <ChevronRight size={14} />
+              </button>
+            </div>
           </div>
         )}
       </div>

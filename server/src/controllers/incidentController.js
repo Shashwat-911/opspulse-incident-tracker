@@ -5,6 +5,11 @@ export async function listIncidents(req, res) {
   res.json({ success: true, data });
 }
 
+export async function getIncidentAnalytics(req, res) {
+  const analytics = await incidentService.getIncidentAnalytics();
+  res.json({ success: true, data: analytics });
+}
+
 export async function getIncident(req, res) {
   const incident = await incidentService.getIncidentById(req.validated.params.id);
   res.json({ success: true, data: incident });

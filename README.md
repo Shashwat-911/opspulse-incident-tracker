@@ -7,27 +7,29 @@
 ## Key Features & Workflows
 
 - **Incident Command Dashboard (`/`)**
-  - Live summary cards for Total Incidents, Active Incidents, Active Critical (`SEV1`/`SEV2`), and Resolved Incidents.
-  - Multi-filter search across incident keys (`INC-001`), titles, affected services, and assignees, plus filters for **Status** (`open`, `investigating`, `mitigated`, `resolved`), **Severity** (`SEV1`–`SEV4`), and **Environment** (`production`, `staging`, `development`).
+  - Live summary cards for Total Incidents, Active Incidents, Active Critical (`SEV1`/`SEV2`), Resolved Incidents, and **Mean Time to Resolve (MTTR)** powered by MongoDB aggregation (`GET /api/incidents/analytics`).
+  - Server-side pagination (`page`, `limit`) plus multi-filter search across incident keys (`INC-001`), titles, affected services, and assignees, and filters for **Status** (`open`, `investigating`, `mitigated`, `resolved`), **Severity** (`SEV1`–`SEV4`), and **Environment** (`production`, `staging`, `development`).
   - Modal workflow to report new incidents with client-side + server-side Zod validation and optional runbook linking.
-- **Incident Triage & Audit Timeline (`/incidents/:id`)**
+- **Incident Triage, Audit Timeline & Postmortem Export (`/incidents/:id`)**
   - Clickable status workflow transitions (`open` → `investigating` → `mitigated` → `resolved`) with automatic `resolvedAt` timestamp tracking and optional transition reason notes.
   - Chronological investigation timeline recording incident creation, runbook linking, status changes, and engineer notes.
+  - **Markdown Postmortem Export Modal:** Generates a formatted postmortem report (metadata, impact summary, timeline, linked runbook steps) with clipboard copy and `.md` file download.
   - Inline ownership/assignee updates, runbook attachment/unlinking, one-click CLI command copy from linked remediation steps, and confirmed incident deletion.
 - **Operational Runbook Library (`/runbooks`)**
   - Searchable, category-filtered playbook library (`compute`, `database`, `networking`, `deployment`, `security`, `other`).
   - Dynamic multi-step runbook creation modal (`title`, `command`, `notes`, `tags`).
   - Referential integrity protection: prevents deleting a runbook while incidents still link to it (`409 Conflict`).
-- **API Health Monitoring**
+- **API Health & Security Hardening**
   - Live navbar health indicator polling `/api/health` to verify backend and MongoDB connectivity.
+  - HTTP security headers via `helmet`, API rate limiting via `express-rate-limit`, JSON body size cap (`100kb`), and escaped regex queries.
 
 ---
 
 ## Technologies Used
 
 - **Frontend:** React.js 19, React Router DOM, Vite, Lucide Icons, custom CSS variables theme
-- **Backend:** Node.js, Express.js, Zod (request validation), Morgan (HTTP logging), CORS
-- **Database:** MongoDB (Mongoose ODM, atomic sequential key generation via `Counter` collection, aggregation pipeline for summary metrics)
+- **Backend:** Node.js, Express.js, Zod (request validation), Helmet, `express-rate-limit`, Morgan, CORS
+- **Database:** MongoDB (Mongoose ODM, atomic sequential key generation via `Counter` collection, `$facet` aggregation pipeline for analytics & MTTR)
 - **Testing:** Vitest, Supertest, `mongodb-memory-server`
 
 ---
@@ -37,14 +39,16 @@
 OpsPulse separates HTTP concerns, validation, business logic, and Mongoose persistence into clean layers:
 
 ```text
-figga software/
+opspulse-incident-tracker/
 ├── client/                     # React + Vite SPA
 │   └── src/
 │       ├── api/                # Fetch wrapper & typed endpoint modules
-│       ├── components/         # Navbar, StatsBar, Badges, Create modals
+│       ├── components/         # Navbar, StatsBar, Badges, Create & Postmortem modals
 │       ├── constants/          # Shared enums & date formatters
 │       ├── pages/              # IncidentsPage, IncidentDetailPage, RunbooksPage
 │       └── styles/             # Responsive dark DevOps UI styles
+├── docs/
+│   └── screenshots/            # UI screenshots for documentation
 └── server/                     # Node.js + Express REST API
     ├── src/
     │   ├── config/             # Environment & MongoDB connection management
@@ -67,7 +71,8 @@ figga software/
 | Method | Endpoint | Description |
 | --- | --- | --- |
 | `GET` | `/api/health` | Backend and MongoDB connection health check |
-| `GET` | `/api/incidents` | List/filter incidents + aggregated summary counts |
+| `GET` | `/api/incidents` | List/filter incidents with pagination (`page`, `limit`) + summary counts |
+| `GET` | `/api/incidents/analytics` | MongoDB `$facet` aggregation for severity/status counts, top services, and MTTR |
 | `GET` | `/api/incidents/:id` | Fetch single incident with populated `linkedRunbook` |
 | `POST` | `/api/incidents` | Create incident with atomic `INC-XXX` key |
 | `PATCH` | `/api/incidents/:id` | Update incident fields, status workflow, or linked runbook |
@@ -155,7 +160,7 @@ npm run build
 ## Known Limitations
 
 - **Authentication & Multi-Tenancy:** No user login/RBAC is implemented yet; the `actor` / `author` field is entered manually for audit-trail attribution.
-- **Pagination:** `GET /api/incidents` returns all matching documents without cursor/page pagination (planned enhancement via Code0).
+- **Runbook UI Editing:** Updating existing runbooks is supported on the API (`PUT /api/runbooks/:id`), while the React UI currently exposes Create and Delete workflows.
 - **Real-Time Updates:** Timeline updates and dashboard metrics refresh on user actions or manual refresh rather than WebSocket/SSE push.
 - **Runbook Deletion Policy:** Deleting a runbook linked to an incident is intentionally blocked (`409 Conflict`) until unlinked from those incidents.
 
@@ -163,30 +168,37 @@ npm run build
 
 ## Screenshots / Demonstration
 
-> _Add screenshots or a short screen recording (GIF/video link) of the Incidents dashboard, Incident Detail timeline + runbook steps, and Runbooks library here before final submission._
+### Incident Command Dashboard
+![OpsPulse Incident Command Dashboard](docs/screenshots/incidents-dashboard.png)
+
+### Incident Detail, Timeline & Linked Runbook Steps
+![OpsPulse Incident Detail and Timeline](docs/screenshots/incident-detail.png)
+
+### Operational Runbook Library
+![OpsPulse Operational Runbook Library](docs/screenshots/runbooks-library.png)
 
 ---
 
 ## AI Development Experience (Code0 / CodeZero)
 
-> _Replace the draft placeholders below with your actual verified CodeZero (`frigga.code0`) outputs, independent verification steps, and outcomes after completing your Code0 tasks in VS Code._
+> _Complete these 4 quick tasks inside VS Code using CodeZero (`frigga.code0`) and replace the placeholder bullets below with what CodeZero produced, what you independently verified, and your commit hashes._
 
-### Task 1 — Application Understanding & Aggregation API (`GET /api/incidents/analytics`)
-- **How Code0 helped:** _[Document how you used CodeZero Graph / Functions trace / Chat to map the data flow and plan the aggregation endpoint.]_
-- **Independently verified:** _[Document the curl/API response checks, edge cases tested (e.g., 0 resolved incidents MTTR), and code review you performed.]_
+### Task 1 — Application Understanding (`CodeZero Graph` + `Functions` Trace)
+- **How Code0 helped:** _[Document how CodeZero Graph & Functions mapped the end-to-end flow across React, Express routes, services, and Mongoose models.]_
+- **Independently verified:** _[Document the routes, validation rules, and DB queries you verified against the actual source files.]_
+- **Outcome:** _[Summary of architectural findings.]_
+
+### Task 2 — Frontend Component Enhancement (`RunbookEditModal` wired to `PUT /api/runbooks/:id`)
+- **How Code0 helped:** _[Document how CodeZero helped build/wire an Edit Runbook flow in `RunbooksPage.jsx`.]_
+- **Independently verified:** _[Document manual browser verification, form validation checks, and step ordering verification.]_
 - **Outcome:** _[Final result & commit reference.]_
 
-### Task 2 — Frontend Component Development (`PostmortemModal` / Runbook Edit UI)
-- **How Code0 helped:** _[Document how Code0 assisted in building and wiring the React component.]_
-- **Independently verified:** _[Document manual browser verification, validation checks, and UI state testing.]_
+### Task 3 — Debugging & Edge-Case Audit (`Bug Hunter` Specialist)
+- **How Code0 helped:** _[Document any edge cases or refactoring suggestions identified by CodeZero's Bug Hunter.]_
+- **Independently verified:** _[Document the reproduction steps, fix applied, and manual/test verification.]_
 - **Outcome:** _[Final result & commit reference.]_
 
-### Task 3 — Workflow Hardening & Pagination Refactor
-- **How Code0 helped:** _[Document how Code0 helped refactor query handling / status transitions.]_
-- **Independently verified:** _[Document regression tests and boundary checks run.]_
-- **Outcome:** _[Final result & commit reference.]_
-
-### Task 4 — Automated Testing & Security Review (`Test Writer` / `Security Reviewer` / `PR Reviewer`)
-- **How Code0 helped:** _[Document findings from CodeZero's Test Writer, Security Reviewer, and PR Reviewer specialists.]_
-- **Independently verified:** _[Document `npm test` pass counts, fixed security headers/rate limiting, and final PR readiness check.]_
+### Task 4 — Testing & Review (`Test Writer` + `Security Reviewer` + `PR Reviewer`)
+- **How Code0 helped:** _[Document the tests added and security/PR review checks performed by CodeZero specialists.]_
+- **Independently verified:** _[Document `npm test` and `npm run build` outputs after your changes.]_
 - **Outcome:** _[Final result & commit reference.]_

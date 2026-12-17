@@ -90,4 +90,12 @@ export const listIncidentsQuerySchema = z.object({
   severity: optionalEmptyToUndefined(z.enum(SEVERITIES)),
   environment: optionalEmptyToUndefined(z.enum(ENVIRONMENTS)),
   service: optionalEmptyToUndefined(z.string().trim().toLowerCase().max(80)),
+  page: z.preprocess(
+    (val) => (val === '' || val === undefined ? 1 : Number(val)),
+    z.number().int().min(1).default(1)
+  ),
+  limit: z.preprocess(
+    (val) => (val === '' || val === undefined ? 10 : Number(val)),
+    z.number().int().min(1).max(50).default(10)
+  ),
 });

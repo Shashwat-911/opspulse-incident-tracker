@@ -418,9 +418,13 @@ textarea {
 }
 
 .incident-table td {
-  padding: 0.88rem 1rem;
+  padding: 0.72rem 1rem;
   border-bottom: 1px solid var(--border-subtle);
   vertical-align: middle;
+}
+
+.incident-table td:last-child {
+  white-space: nowrap;
 }
 
 .incident-row {
@@ -440,6 +444,7 @@ textarea {
   font-size: 0.8rem;
   font-weight: 700;
   color: var(--accent);
+  white-space: nowrap;
 }
 
 .incident-title-cell {
@@ -681,4 +686,27 @@ textarea {
 
 .toast.error {
   border-left-color: var(--danger);
+}
+
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-top: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.markdown-preview {
+  background: #070b14;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.9rem;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  max-height: 55vh;
+  overflow-y: auto;
+  margin: 0;
 }
