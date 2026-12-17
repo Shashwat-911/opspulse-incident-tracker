@@ -95,8 +95,8 @@ opspulse-incident-tracker/
 ### 1. Clone & Install Dependencies
 
 ```bash
-git clone <your-repo-url>
-cd "figga software"
+git clone https://github.com/Shashwat-911/opspulse-incident-tracker.git
+cd opspulse-incident-tracker
 npm install
 npm run install:all
 ```
